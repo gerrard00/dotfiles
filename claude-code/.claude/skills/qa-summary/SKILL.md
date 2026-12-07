@@ -121,15 +121,13 @@ You read the diffs to know what the change is. You then describe it without any 
 
 **How to test.** The steps that reach the behavior, in the order a tester performs them, ending with what they should observe. Reuse the ticket's own reproduction steps where it has them, since that is what they will follow anyway. Add the negative case when one exists: the condition under which the old behavior is still correct.
 
-**Anticipate the false defect.** If the change leaves something on screen that looks wrong but is not, say so plainly in its own short section. Two numbers that have never matched, a row that correctly disappears, an item deliberately left alone. This is what stops a re-filed ticket.
-
-**Say what is out of scope.** If part of the reported symptom was ruled pre-existing or is fixed elsewhere, state it and say a separate ticket may follow. A tester who re-fails the whole ticket over an unfixed half costs a full cycle.
+**No extra sections.** The summary has exactly the five sections listed at the top. Do not add a "not a defect" or "expected behavior" section warning that something which looks wrong is intended, and do not add a section listing what the ticket does not cover, follow-up tickets, or symptoms left for later. Describe only what changed and how to test it.
 
 If the diffs don't make the behavior change clear, keep it to what the ticket and PR titles support; do not invent specifics.
 
 ## 6. Emit the output
 
-Sections in this order: **What changed**, **How to test**, any false-defect or scope note, **Gate state required**, **PRs**, **Screenshots**.
+Sections in this order: **What changed**, **How to test**, **Gate state required**, **PRs**, **Screenshots**.
 
 ```
 ## What changed

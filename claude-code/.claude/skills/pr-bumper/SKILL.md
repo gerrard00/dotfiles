@@ -52,16 +52,18 @@ After resolving, rewrite the whole cache file with `Write` so all known values a
 gh pr list --repo curbsidetechnologies/<repo> --author @me --state open --json number,title,url,isDraft,createdAt,author
 ```
 
-Keep PRs where `isDraft` is false and `createdAt` is within the last 14 days. If nothing survives the filter, report "no open ready-for-review PRs from the last two weeks" and stop.
+Keep PRs where `isDraft` is false. The two-week window is applied after step 2, because it depends on the Slack post date.
 
 ## 2. Find existing posts in Slack
 
-For each of the two resolved channel IDs (`#pod-c-code-reviews` and `#code-reviews`), read the last 7 days of messages with `slack_read_channel` (page with the cursor until messages are older than 7 days). For each PR, look for a **top-level message from Gerrard's Slack user ID (resolved above)** whose text contains the PR URL. Match loosely: Slack stores links as `<url>` or `<url|text>`, and a trailing slash or query string may differ — match on `github.com/curbsidetechnologies/<repo>/pull/<number>`.
+For each of the two resolved channel IDs (`#pod-c-code-reviews` and `#code-reviews`), read the last 14 days of messages with `slack_read_channel` (page with the cursor until messages are older than 14 days). For each PR, look for a **top-level message from Gerrard's Slack user ID (resolved above)** whose text contains the PR URL. Match loosely: Slack stores links as `<url>` or `<url|text>`, and a trailing slash or query string may differ — match on `github.com/curbsidetechnologies/<repo>/pull/<number>`.
 
 Classify each PR as:
 
 - **Posted** — a matching message from Gerrard exists (in either channel). Record its channel, `ts`, and whether it has replies.
 - **Not posted** — no matching message from Gerrard in either channel. (A post from someone else does not count.)
+
+**Two-week window (all-repos mode only):** a PR's effective date is the later of its `createdAt` and its most recent matching post from Gerrard (or just `createdAt` if not posted). Keep PRs whose effective date is within the last 14 days and drop the rest. If nothing survives, report "no open ready-for-review PRs created or posted in the last two weeks" and stop.
 
 ## 3. Not-posted PRs → report only
 

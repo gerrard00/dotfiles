@@ -22,3 +22,4 @@ Bumpu desu!
 Ze bump!
 Bump ahoy!
 Bumpity-boo!
+Bumpernickel!
