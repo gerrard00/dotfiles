@@ -2,10 +2,8 @@ autoload -U compinit promptinit colors
 
 # load homebrew autocompletions for zsh
 # can't be in aliases local because it has to be set before compinit
-if type brew &>/dev/null
-then
-  FPATH="$(brew --prefix)/share/zsh/site-functions:${FPATH}"
-  export PATH="/opt/homebrew/bin: $PATH"
+if command -v brew >/dev/null 2>&1; then
+  eval "$(/opt/homebrew/bin/brew shellenv)"
 fi
 
 #zsh autosuggestions
@@ -37,7 +35,7 @@ setopt HIST_IGNORE_DUPS
 # on disk
 export SAVEHIST=1000000000
 # in memory
-export HISTSIZE=1000000000
+export HISTSIZE=100000
 
 #setup prompt substitution, used by git
 setopt PROMPT_SUBST
@@ -100,20 +98,12 @@ export LESS_TERMCAP_us=$'\e[04;38;5;146m' # begin underline
 autoload -U zmv
 
 # use bat as cat if available
+export BAT_THEME="Nord"
 type bat >/dev/null 2>&1 && alias cat=bat
 
 unsetopt BEEP
 
-if type autojump &>/dev/null
-then
-  if [[ "$OSTYPE" == "darwin"* ]]; then
-    # Mac OSX
-    [ -f /usr/local/etc/profile.d/autojump.sh ] && . /usr/local/etc/profile.d/autojump.sh
-  else
-    # assume linux
-    [ -f /usr/share/autojump/autojump.sh ] && . /usr/share/autojump/autojump.sh
-  fi
-fi
+[[ -s "$(brew --prefix)/etc/profile.d/autojump.sh" ]] && source "$(brew --prefix)/etc/profile.d/autojump.sh"
 
 if type direnv &>/dev/null
 then
@@ -127,3 +117,11 @@ KEYTIMEOUT=20
 if command -v nvim &> /dev/null; then
     alias vim=nvim
 fi
+
+if command -v fnm >/dev/null 2>&1; then
+  eval "$(fnm env --use-on-cd --shell zsh)"
+fi
+
+# cursor-agent installs here
+export PATH="$HOME/.local/bin:$PATH"
+export PATH="/opt/homebrew/opt/libpq/bin:$PATH"

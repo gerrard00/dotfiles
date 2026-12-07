@@ -1,4 +1,4 @@
 export EDITOR=/usr/bin/vim
-. "$HOME/.cargo/env"
+# . "$HOME/.cargo/env"
 
-eval "$(pyenv init --path)"
+# eval "$(pyenv init --path)"
