@@ -5,6 +5,8 @@ require("config.lazy")
 -- Load LSP keybindings after lazy setup
 require("config.lsp_keybindings")
 
+require("workarounds.treesitter-md-shim")
+
 vim.opt.number = true
 
 -- Set tabstop to 2 spaces
