@@ -146,3 +146,5 @@ dist
 
 # personal cursor rules
 **/.cursor/rules/@gerrard-*
+
+**/.claude/settings.local.json
