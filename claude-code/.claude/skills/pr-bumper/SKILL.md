@@ -1,6 +1,6 @@
 ---
 name: pr-bumper
-description: Keep Gerrard's open PRs visible in the pod-c code reviews Slack channel. Finds his open, ready-for-review PRs on GitHub (all three Curbwaste repos, or just the current branch's PR), checks whether each has a post from him in the code-reviews channels, reports any that he still needs to post himself, and offers to bump stale threads (last comment from him >4h old) with a random phrase from phrases.md. Use when the user says "pr bumper", "/pr-bumper", "bump my prs", "bump the current pr", "bump the pr", or "bump this".
+description: Keep Gerrard's open PRs visible in the pod-c code reviews Slack channel. Finds his open, ready-for-review PRs on GitHub (all three Curbwaste repos, or just the current branch's PR), checks whether each has a post from him in the code-reviews channels, reports any that he still needs to post himself, offers to bump stale threads (last comment from him >4h old) with a random phrase from phrases.md, and offers to tag reviewers whose approvals went stale after a new push with "Please re-approve". Use when the user says "pr bumper", "/pr-bumper", "bump my prs", "bump the current pr", "bump the pr", or "bump this".
 allowed-tools: Bash, Read, Write, AskUserQuestion, mcp__claude_ai_Slack__slack_read_channel, mcp__claude_ai_Slack__slack_read_thread, mcp__claude_ai_Slack__slack_send_message, mcp__claude_ai_Slack__slack_search_channels, mcp__claude_ai_Slack__slack_search_users
 ---
 
@@ -24,6 +24,9 @@ Slack channel and user IDs are not stored in this repo — resolve them at runti
   "channels": {
     "pod-c-code-reviews": "<channel ID>",
     "code-reviews": "<channel ID>"
+  },
+  "github_to_slack": {
+    "<GitHub login>": "<Slack user ID>"
   }
 }
 ```
@@ -43,13 +46,13 @@ After resolving, rewrite the whole cache file with `Write` so all known values a
 
 - Identify the repo from the CWD directory name. Strip a `-parallel` or `-review` suffix (those are work trees of the same repo). If the CWD is not inside one of the three repos, STOP and ask which repo/PR is meant.
 - Run `git branch --show-current`, then:
-  `gh pr list --repo curbsidetechnologies/<repo> --head <branch> --state open --json number,title,url,isDraft,createdAt,author`
+  `gh pr list --repo curbsidetechnologies/<repo> --head <branch> --state open --json number,title,url,isDraft,createdAt,author,reviews`
 - If there is no open PR for the branch, report that and stop. Do NOT apply the two-week or draft filters in this mode — the user pointed at this PR explicitly; just note it if the PR is a draft.
 
 **All-repos mode** — otherwise, for each of the three repos run:
 
 ```
-gh pr list --repo curbsidetechnologies/<repo> --author @me --state open --json number,title,url,isDraft,createdAt,author
+gh pr list --repo curbsidetechnologies/<repo> --author @me --state open --json number,title,url,isDraft,createdAt,author,reviews
 ```
 
 Keep PRs where `isDraft` is false. The two-week window is applied after step 2, because it depends on the Slack post date.
@@ -69,11 +72,31 @@ Classify each PR as:
 
 **Never post a PR link.** If any PRs are unposted, just list them in the summary as needing a manual post — title, number, repo, and URL — so Gerrard can paste them into `#pod-c-code-reviews` himself. Do not offer to post them, and do not ask.
 
-## 4. Posted PRs → check staleness and offer to bump
+## 4. Posted PRs → check stale approvals and stale threads, then offer actions
+
+### 4a. Stale approvals
+
+The repos dismiss approvals when a new commit is pushed; a dismissed review shows up in the PR's `reviews` with state `DISMISSED`. For each posted PR, group its `reviews` by `author.login`, ignore `COMMENTED` reviews, and take each reviewer's latest remaining review (by `submittedAt`). If that review is `DISMISSED`, the reviewer needs to re-approve. A reviewer who approved again after the dismissal is not included. Skip Gerrard's own login.
+
+Map each stale approver's GitHub login to a Slack user ID:
+
+- Use `github_to_slack` from the cache if present.
+- Otherwise get their display name with `gh api users/<login> --jq .name` (fall back to the login if the name is empty), search for it with `mcp__claude_ai_Slack__slack_search_users`, and take the single matching user's ID. If the full name returns no one (GitHub names can be misspelled, e.g. "Sulivan"), search again with the last name, then the first name, and take the first search that returns exactly one user. If it doesn't resolve to exactly one user, ask Gerrard which Slack user it is rather than guessing.
+- Write new mappings back to the cache file.
+
+### 4b. Stale threads
 
 For each posted PR, read its thread with `slack_read_thread` (channel + the post's `ts`). Find the **latest message in the thread from Gerrard's Slack user ID (resolved above)** — the root post counts if he has no replies. If that message is **more than 4 hours old**, the thread is stale.
 
-If any threads are stale, use AskUserQuestion (multiSelect) listing each stale PR by title with how long ago his last message was, plus an option to bump all. For each PR the user approves:
+### 4c. Offer actions
+
+A PR with stale approvers gets a re-approve offer regardless of thread staleness. A re-approve message also serves as a bump, so a PR that has stale approvers is never offered a phrase bump as well.
+
+If there is anything to offer, use one AskUserQuestion (multiSelect) listing each re-approve request by PR title with the reviewers it would tag, then each stale-thread bump by PR title with how long ago his last message was, plus an option to do all. Nothing is sent without his selection.
+
+For each re-approve request the user approves, send one message: `slack_send_message` with `channel_id` = the channel the post lives in, `thread_ts` = the root post's `ts`, `reply_broadcast: true`, and `message` = the Slack mentions of all stale approvers on that PR followed by `Please re-approve`, e.g. `<@U123> <@U456> Please re-approve`.
+
+For each bump the user approves:
 
 - Pick a random phrase from the phrases file:
   ```
@@ -86,4 +109,4 @@ Threads whose last Gerrard message is under 4 hours old get no bump offer — ju
 
 ## 5. Summary
 
-Finish with a short per-PR summary: needs a manual post / bumped now / already posted and recently active / user declined. Include the Slack message links returned by `slack_send_message` for any bumps sent.
+Finish with a short per-PR summary: needs a manual post / re-approval requested (with who was tagged) / bumped now / already posted and recently active / user declined. Include the Slack message links returned by `slack_send_message` for any messages sent.
