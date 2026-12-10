@@ -1,6 +1,6 @@
 ---
 name: pr-bumper
-description: Keep Gerrard's open PRs visible in the pod-c code reviews Slack channel. Finds his open, ready-for-review PRs on GitHub (all three Curbwaste repos, or just the current branch's PR), checks whether each has a post from him in the code-reviews channels, reports any that he still needs to post himself, offers to bump stale threads (last comment from him >4h old) with a random phrase from phrases.md, and offers to tag reviewers whose approvals went stale after a new push with "Please re-approve". Use when the user says "pr bumper", "/pr-bumper", "bump my prs", "bump the current pr", "bump the pr", or "bump this".
+description: Keep Gerrard's open PRs visible in the pod-c code reviews Slack channel. Finds his open, ready-for-review PRs on GitHub (all three Curbwaste repos, or just the current branch's PR), checks whether each has a post from him in the code-reviews channels, reports any that he still needs to post himself, offers to bump stale threads (last comment from him more than 4 business hours old and not in the last 5 channel messages) with a random phrase from phrases.md, and offers to tag reviewers whose approvals went stale after a new push with "Please re-approve". Use when the user says "pr bumper", "/pr-bumper", "bump my prs", "bump the current pr", "bump the pr", or "bump this".
 allowed-tools: Bash, Read, Write, AskUserQuestion, mcp__claude_ai_Slack__slack_read_channel, mcp__claude_ai_Slack__slack_read_thread, mcp__claude_ai_Slack__slack_send_message, mcp__claude_ai_Slack__slack_search_channels, mcp__claude_ai_Slack__slack_search_users
 ---
 
@@ -74,7 +74,11 @@ Classify each PR as:
 
 ## 4. Posted PRs → check stale approvals and stale threads, then offer actions
 
-### 4a. Stale approvals
+### 4a. Read the thread
+
+For each posted PR, read its thread with `slack_read_thread` (channel + the post's `ts`). If the PR has more than one matching post from Gerrard (in either channel, or a repost), read every one of those threads. Steps 4b and 4c both use these threads.
+
+### 4b. Stale approvals
 
 The repos dismiss approvals when a new commit is pushed; a dismissed review shows up in the PR's `reviews` with state `DISMISSED`. For each posted PR, group its `reviews` by `author.login`, ignore `COMMENTED` reviews, and take each reviewer's latest remaining review (by `submittedAt`). If that review is `DISMISSED`, the reviewer needs to re-approve. A reviewer who approved again after the dismissal is not included. Skip Gerrard's own login.
 
@@ -84,15 +88,21 @@ Map each stale approver's GitHub login to a Slack user ID:
 - Otherwise get their display name with `gh api users/<login> --jq .name` (fall back to the login if the name is empty), search for it with `mcp__claude_ai_Slack__slack_search_users`, and take the single matching user's ID. If the full name returns no one (GitHub names can be misspelled, e.g. "Sulivan"), search again with the last name, then the first name, and take the first search that returns exactly one user. If it doesn't resolve to exactly one user, ask Gerrard which Slack user it is rather than guessing.
 - Write new mappings back to the cache file.
 
-### 4b. Stale threads
+**Tag each person at most once per PR.** In the PR's threads (from 4a), find every message from Gerrard's Slack user ID that contains `Please re-approve`; every `<@U…>` mention in those messages is someone already asked on this PR. Drop those people from the PR's stale approvers, even if their approval went stale again after a later push. Record the dropped names for the summary. If no stale approvers remain, the PR is treated as having none.
 
-For each posted PR, read its thread with `slack_read_thread` (channel + the post's `ts`). Find the **latest message in the thread from Gerrard's Slack user ID (resolved above)** — the root post counts if he has no replies. If that message is **more than 4 hours old**, the thread is stale.
+### 4c. Stale threads
 
-### 4c. Offer actions
+A thread is stale only when both checks below pass.
 
-A PR with stale approvers gets a re-approve offer regardless of thread staleness. A re-approve message also serves as a bump, so a PR that has stale approvers is never offered a phrase bump as well.
+**Business-hours age.** Using the threads from 4a, find the **latest message from Gerrard's Slack user ID (resolved above)** across them; the root post counts if he has no replies. Measure its age in business hours only: count time between 9:00 and 18:00 US Eastern, Monday to Friday (no holiday calendar), and ignore all other time. If that business-hours age is **more than 4 hours**, this check passes. For example, a post at 17:26 Wednesday has 1h20m of business-hours age at 9:44 Thursday.
 
-If there is anything to offer, use one AskUserQuestion (multiSelect) listing each re-approve request by PR title with the reviewers it would tag, then each stale-thread bump by PR title with how long ago his last message was, plus an option to do all. Nothing is sent without his selection.
+**Not near the top of the channel.** Read the 5 newest top-level messages in the channel the PR's post lives in (`slack_read_channel` with `limit: 5`). If any of them is the PR's root post or one of Gerrard's thread replies on that PR (bumps and re-approve requests are sent with `reply_broadcast`, so they also appear at the top level; match on the thread a broadcast reply belongs to, or the same `ts` as a reply in the threads from 4a), this check fails.
+
+### 4d. Offer actions
+
+A PR with stale approvers (after the once-per-PR filter in 4b) gets a re-approve offer regardless of thread staleness (neither 4c check applies to it). A re-approve message also serves as a bump, so a PR that has stale approvers is never offered a phrase bump as well.
+
+If there is anything to offer, use one AskUserQuestion (multiSelect) listing each re-approve request by PR title with the reviewers it would tag, then each stale-thread bump by PR title with how many business hours ago his last message was, plus an option to do all. Nothing is sent without his selection.
 
 For each re-approve request the user approves, send one message: `slack_send_message` with `channel_id` = the channel the post lives in, `thread_ts` = the root post's `ts`, `reply_broadcast: true`, and `message` = the Slack mentions of all stale approvers on that PR followed by `Please re-approve`, e.g. `<@U123> <@U456> Please re-approve`.
 
@@ -105,8 +115,8 @@ For each bump the user approves:
   Draw a fresh phrase for each bump so multiple bumps in one run vary.
 - Send it as a thread reply that also posts to the channel: `slack_send_message` with `channel_id` = the channel the post lives in, `thread_ts` = the root post's `ts`, `reply_broadcast: true`, and `message` = the phrase verbatim.
 
-Threads whose last Gerrard message is under 4 hours old get no bump offer — just mention them as "recently active" in the summary.
+Threads that fail a 4c check get no bump offer. In the summary, mention them as "recently active" (4 business hours or less) or "still near the top of the channel" (in the last 5 messages).
 
 ## 5. Summary
 
-Finish with a short per-PR summary: needs a manual post / re-approval requested (with who was tagged) / bumped now / already posted and recently active / user declined. Include the Slack message links returned by `slack_send_message` for any messages sent.
+Finish with a short per-PR summary: needs a manual post / re-approval requested (with who was tagged) / already asked to re-approve, not re-tagged (with who) / bumped now / already posted and recently active / still near the top of the channel / user declined. Include the Slack message links returned by `slack_send_message` for any messages sent.
